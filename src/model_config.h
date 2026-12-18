@@ -1,7 +1,7 @@
 #pragma once
 
 // 只改下面这行的数字，保存后执行 PlatformIO Upload。每次烧录选一个模型。
-#define MODEL_ID 2
+#define MODEL_ID 4
 
 // 1  ConvNeXt_T         SD /models/MODEL1.BIN
 // 2  GhostNetV3         Flash

@@ -41,7 +41,7 @@
 | 9 | FourierShuffleNet | 6,314,536 | Flash，默认 |
 
 - **电脑工程里的 models/** 必须保留，存有九份网络结构和四份小模型权重。PlatformIO 用 `tools/pio_model.py` 和 `tools/select_model.py` 自动生成 `src/selected.h` 和 `weights.bin`。不要手改这两个生成文件。工程编译无需挂载 SD 卡，也不依赖原始导出目录或 firmware 目录。
-- **SD 卡上的 models/** 可保留全部九个 BIN。卡上不需要放头文件。使用 FAT32，文件名沿用 `E:\models\MODEL1.BIN` 到 `MODEL9.BIN`，盘符变化不影响程序。大模型只读指定编号文件，缺失、长度不符或 CRC 校验失败时不输出预测结果。卡上存放的是导出的模型权重，不能用固件镜像代替。
+- **SD 卡上的 models/** 可保留全部九个 BIN。卡上不需要放头文件。支持 FAT32 和 exFAT，文件名沿用 `E:\models\MODEL1.BIN` 到 `MODEL9.BIN`，盘符变化不影响程序。大模型只读指定编号文件，缺失、长度不符或 CRC 校验失败时不输出预测结果。卡上存放的是导出的模型权重，不能用固件镜像代替。
 - 内置上限为 13 MiB，给程序、样本和分区留出空间。小模型取自电脑工程，编译时写入固件，更新 SD 卡上的同名文件不会更改 Flash 权重。大模型只嵌入 4 字节占位数据和网络结构，推理时分块读取 SD 卡。旧压缩包中的固件没有编号切换功能。
 
 ## 导入其他训练权重
@@ -51,6 +51,6 @@
 ## 板卡与实现
 
 - 使用 PlatformIO 的 ESP32-S3-DevKitC-1 基础定义，工程覆盖为 16 MB Flash、80 MHz QIO Flash、80 MHz OPI PSRAM、240 MHz CPU。单应用分区，不支持双固件 OTA。编译输出中基础板名称可能仍显示 N8。
-- 商品照片没有引脚表。默认参考[同类双 Type-C 摄像头板的引脚表](https://docs.keyestudio.com/projects/MB0184/en/latest/docs/MB0184%20ESP32-S3%20CAM%20Development%20Board.html)，无法仅凭外观确认欣微所有批次的接线。引脚和翻转设置集中在 `src/board_pins.h`。板载 TF 使用单线 SD_MMC，CLK 39、CMD 38、D0 40，优先 20 MHz，挂载失败尝试 4 MHz。不会自动格式化。默认相机 SDA 4、SCL 5、XCLK 15、PCLK 13、VSYNC 6、HREF 7，D0 至 D7 为 11、9、8、10、12、18、17、16。若实物资料不同请按厂家引脚表修改后重新编译。
+- 商品照片没有引脚表。默认参考[同类双 Type-C 摄像头板的引脚表](https://docs.keyestudio.com/projects/MB0184/en/latest/docs/MB0184%20ESP32-S3%20CAM%20Development%20Board.html)，无法仅凭外观确认欣微所有批次的接线。引脚和翻转设置集中在 `src/board_pins.h`。板载 TF 使用单线 SD_MMC，CLK 39、CMD 38、D0 40，优先 20 MHz，挂载失败尝试 4 MHz。固件通过 SdFat 只读访问 TF 卡，不会自动格式化。首次读取卡上图片或权重时，串口会显示 `TF ready: FAT32` 或 `TF ready: exFAT`。更换卡后请重启开发板。默认相机 SDA 4、SCL 5、XCLK 15、PCLK 13、VSYNC 6、HREF 7，D0 至 D7 为 11、9、8、10、12、18、17、16。若实物资料不同请按厂家引脚表修改后重新编译。
 - Flash 模式开机校验一次，推理时从映射的只读权重取数据。TF 模式每次顺序读取一遍权重并在返回角度前完成 CRC 校验。所有中间张量复用 PSRAM，不生成 TF 临时文件。大模型仍有明显的计算与读卡成本。
 - 电脑端测试使用 `tools/verify.py`，依赖原工作区的模型导出目录、PyTorch 和 MinGW。默认比较两张样本的全部 720 个分类分数和两个角度，并检查单字节损坏的模型被拒绝。电脑端耗时不能作为实板速度。

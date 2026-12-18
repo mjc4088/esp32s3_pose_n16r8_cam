@@ -1,5 +1,5 @@
 #include <Arduino.h>
-#include <SD_MMC.h>
+#include "tf_card.h"
 #include <esp_camera.h>
 #include <esp_heap_caps.h>
 #include <atomic>
@@ -20,7 +20,7 @@ namespace {
 constexpr size_t rgbBytes=224*224*3;
 uint8_t *rgb=nullptr;
 float *arena=nullptr;
-bool ready=false, mounted=false, cameraOn=false;
+bool ready=false, cameraOn=false;
 std::atomic<unsigned> uartErrors{0};
 
 void tick() {
@@ -32,32 +32,14 @@ void report(int layer,int total) {
   if (layer==1 || layer==total || layer%10==0)
     Serial.printf("Layer %d/%d\n",layer,total);
 }
-bool mountCard() {
-  if (mounted) return true;
-  if (!SD_MMC.setPins(pins::sdClk,pins::sdCmd,pins::sdD0)) {
-    Serial.println("Invalid SD_MMC pins."); return false;
-  }
-  // Single data line on the onboard socket. Never format a failed mount.
-  for (int khz : {20000, 4000}) {
-    if (SD_MMC.begin("/sdcard",true,false,khz)) {
-      mounted=true;
-      Serial.printf("TF ready: SD_MMC 1-bit, %d kHz\n",khz);
-      return true;
-    }
-    SD_MMC.end();
-  }
-  Serial.println("Cannot mount TF. Check FAT32 and board_pins.h.");
-  return false;
-}
-
 void run(const char *label, const uint8_t *pixels) {
   FILE *model=nullptr;
   if (!isEmbedded()) {
-    if (!mountCard()) return;
-    model=fopen("/sdcard" POSE_SD_PATH,"rb");
+    if (!tf::mount()) return;
+    model=tf::openRead(POSE_SD_PATH);
     if (!model) {
       Serial.printf("Cannot open SD %s for %s. Check card and filename.\n",POSE_SD_PATH,modelName());
-      SD_MMC.end(); mounted=false;
+      tf::unmount();
       return;
     }
     long bytes = fseek(model,0,SEEK_END)==0 ? ftell(model) : -1;
@@ -79,7 +61,7 @@ void run(const char *label, const uint8_t *pixels) {
                   label,p.yaw,p.pitch,(unsigned long)elapsed,p.mathMs,p.dualTiles);
   else {
     Serial.printf("Inference failed at layer %d. Check model size/CRC, TF and memory.\n",p.failedLayer);
-    if (!isEmbedded()) { SD_MMC.end(); mounted=false; }
+    if (!isEmbedded()) tf::unmount();
   }
   Serial.printf("Min stack=%u free_psram=%u\n",(unsigned)uxTaskGetStackHighWaterMark(nullptr),
                 (unsigned)ESP.getFreePsram());
@@ -102,11 +84,11 @@ void fromCard(const String &name) {
       name.indexOf("..")>=0 || name.indexOf('\\')>=0 || name.indexOf(':')>=0) {
     Serial.println("Use TEST, CAM, INFO or a relative .bmp/.rgb path."); return;
   }
-  if (!mountCard()) return;
-  FILE *file=fopen((String("/sdcard/")+name).c_str(),"rb");
+  if (!tf::mount()) return;
+  FILE *file=tf::openRead(name.c_str());
   if (!file) {
     Serial.println("Cannot open image. Verify TF path.");
-    SD_MMC.end(); mounted=false;
+    tf::unmount();
     return;
   }
   bool ok=bmp ? decodeBmp(file) :
